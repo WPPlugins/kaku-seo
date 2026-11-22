@@ -1,0 +1,366 @@
+/* Página «Kaku» del escritorio y avisos de conexión. Todo va acotado a .kaku-admin y
+   .kaku-notice: la hoja se carga también en el escritorio y en la pantalla de plugins,
+   donde solo pinta los avisos. */
+
+.kaku-admin {
+    max-width: 1000px;
+}
+
+.kaku-admin__title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.kaku-admin__title img {
+    border-radius: 7px;
+}
+
+.kaku-admin__panel {
+    margin-top: 12px;
+    background: #fff;
+    border: 1px solid #c3c4c7;
+    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
+}
+
+.kaku-admin__panel h2,
+.kaku-admin__panel h3 {
+    margin: 0;
+    color: #1d2327;
+}
+
+.kaku-admin__panel h3 {
+    margin-bottom: 14px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.kaku-admin__panel p {
+    margin: 0;
+}
+
+.kaku-admin__panel ul,
+.kaku-admin__panel ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.kaku-admin__panel li {
+    margin: 0;
+}
+
+.kaku-admin__muted {
+    color: #646970;
+}
+
+.kaku-admin__section {
+    padding: 24px 28px;
+    border-top: 1px solid #f0f0f1;
+}
+
+.kaku-admin__section h3 + .kaku-admin__muted {
+    margin: -10px 0 14px;
+}
+
+/* Icono de una herramienta, sobre su cuadro de marca. */
+.kaku-admin__icon {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 7px;
+    background: #f5f3ff;
+    color: #7c3aed;
+}
+
+/* ─── Sin conectar ──────────────────────────────────────────────────────────── */
+
+.kaku-admin__hero {
+    padding: 28px 28px 24px;
+    background: #faf8ff;
+    border-bottom: 1px solid #ede9fe;
+}
+
+.kaku-admin__hero + .kaku-admin__section {
+    border-top: 0;
+}
+
+.kaku-admin__panel .kaku-admin__eyebrow {
+    margin-bottom: 8px;
+    color: #6d28d9;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.kaku-admin__hero h2 {
+    max-width: 640px;
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 1.3;
+    text-wrap: pretty;
+}
+
+.kaku-admin__tools {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 18px 24px;
+}
+
+.kaku-admin__tools li {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+}
+
+.kaku-admin__tools strong,
+.kaku-admin__steps strong {
+    display: block;
+    margin-bottom: 2px;
+}
+
+.kaku-admin__tools .kaku-admin__muted,
+.kaku-admin__steps .kaku-admin__muted {
+    display: block;
+    text-wrap: pretty;
+}
+
+.kaku-admin__steps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 18px;
+    counter-reset: kaku-step;
+}
+
+.kaku-admin__steps li {
+    position: relative;
+    padding-left: 34px;
+    counter-increment: kaku-step;
+}
+
+.kaku-admin__steps li::before {
+    content: counter(kaku-step);
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    box-sizing: border-box;
+    border: 1.5px solid #7c3aed;
+    border-radius: 50%;
+    color: #6d28d9;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.kaku-admin .notice.kaku-admin__error {
+    max-width: 640px;
+    margin: 0 0 18px;
+}
+
+.kaku-admin__error p + p {
+    margin-top: 0;
+}
+
+.kaku-admin__connect {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: center;
+}
+
+.kaku-admin__cta {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 20px;
+    border: 1px solid #6d28d9;
+    border-radius: 4px;
+    background: #7c3aed;
+    color: #fff;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.kaku-admin__cta:hover {
+    background: #6d28d9;
+}
+
+.kaku-admin__cta:focus-visible,
+.kaku-admin__shortcuts a:focus-visible,
+.kaku-admin__disconnect-button:focus-visible {
+    outline: 2px solid transparent;
+    box-shadow: 0 0 0 2px #fff, 0 0 0 4px #7c3aed;
+}
+
+.kaku-admin__panel .kaku-admin__privacy {
+    max-width: 680px;
+    margin-top: 18px;
+    color: #646970;
+    font-size: 12px;
+    text-wrap: pretty;
+}
+
+.kaku-admin a {
+    color: #7c3aed;
+}
+
+.kaku-admin a:hover {
+    color: #6d28d9;
+}
+
+/* ─── Conectado ─────────────────────────────────────────────────────────────── */
+
+.kaku-admin__status {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    padding: 20px 24px;
+}
+
+.kaku-admin__status h2 {
+    margin-bottom: 3px;
+    font-size: 17px;
+    font-weight: 600;
+}
+
+.kaku-admin__status-icon {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: #edfaef;
+    color: #00a32a;
+}
+
+.kaku-admin__status-icon svg {
+    stroke-width: 2.5;
+}
+
+.kaku-admin__status + .kaku-admin__section {
+    padding: 20px 24px 24px;
+}
+
+.kaku-admin__status + .kaku-admin__section h3 {
+    margin-bottom: 4px;
+}
+
+.kaku-admin__status + .kaku-admin__section h3 + .kaku-admin__muted {
+    margin: 0 0 14px;
+}
+
+.kaku-admin__shortcuts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 8px;
+}
+
+.kaku-admin .kaku-admin__shortcuts a {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 11px 12px;
+    border: 1px solid #dcdcde;
+    border-radius: 4px;
+    background: #fff;
+    color: #1d2327;
+    text-decoration: none;
+}
+
+.kaku-admin .kaku-admin__shortcuts a:hover {
+    border-color: #7c3aed;
+    background: #faf8ff;
+    color: #1d2327;
+}
+
+.kaku-admin__shortcuts .kaku-admin__icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+}
+
+.kaku-admin__shortcut-name {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+}
+
+.kaku-admin__external {
+    display: flex;
+    flex: none;
+    color: #8c8f94;
+}
+
+.kaku-admin__disconnect {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: flex-start;
+    margin-top: 28px;
+    padding-top: 16px;
+    border-top: 1px solid #dcdcde;
+}
+
+.kaku-admin__disconnect-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #b32d2e;
+    font-family: inherit;
+    font-size: 13px;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.kaku-admin__disconnect-button:hover {
+    color: #8a2424;
+}
+
+.kaku-admin__disconnect p {
+    flex: 1;
+    min-width: 260px;
+    max-width: 620px;
+    margin: 0;
+    font-size: 12px;
+    text-wrap: pretty;
+}
+
+/* Por debajo de 600 px el escritorio deja poco ancho: menos aire alrededor. */
+@media screen and (max-width: 600px) {
+    .kaku-admin__hero,
+    .kaku-admin__section {
+        padding-right: 16px;
+        padding-left: 16px;
+    }
+
+    .kaku-admin__status {
+        padding: 16px;
+    }
+
+    .kaku-admin__status + .kaku-admin__section {
+        padding: 16px;
+    }
+}
+
+/* ─── Avisos ────────────────────────────────────────────────────────────────── */
+
+.kaku-notice .button {
+    margin-right: 12px;
+}
+
+.kaku-notice__dismiss {
+    vertical-align: middle;
+}
