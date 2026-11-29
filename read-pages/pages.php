@@ -2,12 +2,10 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
- * GET /kaku/v1/pages — listado paginado para sincronizar site_pages.
+ * GET /kaku/v1/pages — listado paginado para sincronizar site_pages: entradas,
+ * páginas y, con WooCommerce activo, productos.
  *   ?per_page=100   (1..200, default 100)
  *   ?page=1         (default 1)
- *   ?post_type=post (opcional: 'post', 'page' o 'product' —este último solo con
- *                    WooCommerce activo—; default todos los disponibles)
- *   ?since=YYYY-MM-DD HH:MM:SS (opcional, filtra por post_modified > since)
  *
  * Envelope: { data, page, per_page, total, total_pages }.
  */
@@ -60,18 +58,8 @@ function kaku_is_listed_post_type( string $post_type ): bool {
 }
 
 function kaku_handle_get_pages( WP_REST_Request $request ) {
-    $per_page    = max( 1, min( 200, absint( $request->get_param( 'per_page' ) ) ?: 100 ) );
-    $page        = max( 1, absint( $request->get_param( 'page' ) ) ?: 1 );
-    $post_type   = sanitize_key( kaku_string_param( $request, 'post_type' ) );
-    $since       = sanitize_text_field( kaku_string_param( $request, 'since' ) );
-
-    // Con WooCommerce activo los productos también se sincronizan. Las tools que
-    // no los trabajan los excluyen en su propia consulta.
-    $allowed_types = kaku_listed_post_types();
-
-    $post_types = $post_type !== '' && in_array( $post_type, $allowed_types, true )
-        ? [ $post_type ]
-        : $allowed_types;
+    $per_page = max( 1, min( 200, absint( $request->get_param( 'per_page' ) ) ?: 100 ) );
+    $page     = max( 1, absint( $request->get_param( 'page' ) ) ?: 1 );
 
     // Orden por ID: el consumidor pagina por offset chunk a chunk, y el orden
     // debe ser inmutable entre peticiones. Ordenar por fecha de modificación se
@@ -80,8 +68,10 @@ function kaku_handle_get_pages( WP_REST_Request $request ) {
     // duplicarse. Los IDs nunca cambian, así que el recorrido es estable.
     // Todos los idiomas: cada traducción es una fila propia en Kaku, y sin
     // anular el filtro del multilingüe el sync solo vería el idioma por defecto.
+    // Con WooCommerce activo los productos también se sincronizan. Lo que no
+    // trabaja productos los excluye en su propia consulta.
     $query_args = kaku_all_languages_query_args( [
-        'post_type'      => $post_types,
+        'post_type'      => kaku_listed_post_types(),
         'post_status'    => [ 'publish', 'draft' ],
         'posts_per_page' => $per_page,
         'paged'          => $page,
@@ -92,12 +82,6 @@ function kaku_handle_get_pages( WP_REST_Request $request ) {
     $excluded_ids = kaku_excluded_page_ids();
     if ( ! empty( $excluded_ids ) ) {
         $query_args['post__not_in'] = $excluded_ids;
-    }
-
-    if ( $since !== '' ) {
-        $query_args['date_query'] = [
-            [ 'column' => 'post_modified', 'after' => $since, 'inclusive' => false ],
-        ];
     }
 
     $query = new WP_Query( $query_args );
@@ -114,8 +98,6 @@ function kaku_handle_get_pages( WP_REST_Request $request ) {
             'status'           => $post->post_status,
             'lang'             => kaku_get_post_language( $post->ID ),
             'page_builder'     => kaku_detect_post_page_builder( $post ),
-            'translations'     => kaku_get_post_translations( $post->ID ),
-            'categories'       => kaku_get_post_categories( $post->ID ),
             'meta_title'       => kaku_get_seo_meta_title( $post->ID ) ?: null,
             'meta_description' => kaku_get_seo_meta_description( $post->ID ) ?: null,
         ];
@@ -162,8 +144,8 @@ function kaku_excluded_page_ids(): array {
     // carrito en inglés, la privacidad en francés), y es tan poco contenido
     // como el original. Las opciones guardan solo el ID de uno de los idiomas.
     foreach ( $ids as $id ) {
-        foreach ( kaku_get_post_translations( $id ) as $sibling ) {
-            $ids[] = (int) $sibling['wp_post_id'];
+        foreach ( kaku_get_post_translation_ids( $id ) as $sibling_id ) {
+            $ids[] = $sibling_id;
         }
     }
 
@@ -171,83 +153,33 @@ function kaku_excluded_page_ids(): array {
 }
 
 /**
- * Map de siblings traducidos del post: { lang_code: { wp_post_id, url, title } }.
- * Excluye el propio post. Devuelve [] si no hay plugin multilingüe o el post no
- * tiene traducciones vinculadas. La clave es el código de idioma del sibling
- * (no el del post actual) para que el frontend pueda renderizar un badge por
- * idioma sin más lookup.
+ * IDs de las traducciones vinculadas del post, sin el propio post. Vacío si no
+ * hay plugin multilingüe o el post no tiene traducciones.
+ *
+ * @return int[]
  */
-function kaku_get_post_translations( $post_id ) {
-    $result = [];
+function kaku_get_post_translation_ids( $post_id ): array {
+    $ids = [];
 
     if ( function_exists( 'pll_get_post_translations' ) ) {
         $translations = pll_get_post_translations( $post_id );
-        $current      = function_exists( 'pll_get_post_language' )
-            ? pll_get_post_language( $post_id, 'slug' )
-            : null;
 
-        if ( is_array( $translations ) ) {
-            foreach ( $translations as $lang => $tid ) {
-                if ( ! $tid || (int) $tid === (int) $post_id ) continue;
-                if ( $current && $lang === $current )         continue;
-                $result[ $lang ] = [
-                    'wp_post_id' => (int) $tid,
-                    'url'        => get_permalink( $tid ),
-                    'title'      => get_the_title( $tid ),
-                ];
-            }
+        foreach ( is_array( $translations ) ? $translations : [] as $tid ) {
+            $ids[] = (int) $tid;
         }
-
-        return $result;
-    }
-
-    if ( defined( 'ICL_SITEPRESS_VERSION' ) ) {
+    } elseif ( defined( 'ICL_SITEPRESS_VERSION' ) ) {
         $type = get_post_type( $post_id );
         $trid = apply_filters( 'wpml_element_trid', null, $post_id, "post_{$type}" );
-        if ( ! $trid ) return $result;
+        $translations = $trid ? apply_filters( 'wpml_get_element_translations', null, $trid, "post_{$type}" ) : null;
 
-        $translations = apply_filters( 'wpml_get_element_translations', null, $trid, "post_{$type}" );
-        if ( ! is_array( $translations ) ) return $result;
-
-        $current_lang = null;
-        $details      = apply_filters( 'wpml_post_language_details', null, $post_id );
-        if ( is_array( $details ) && ! empty( $details['language_code'] ) ) {
-            $current_lang = (string) $details['language_code'];
-        }
-
-        foreach ( $translations as $lang => $entry ) {
-            $tid = is_object( $entry ) ? ( $entry->element_id ?? null ) : null;
-            if ( ! $tid || (int) $tid === (int) $post_id )       continue;
-            if ( $current_lang && $lang === $current_lang )      continue;
-            $result[ $lang ] = [
-                'wp_post_id' => (int) $tid,
-                'url'        => get_permalink( $tid ),
-                'title'      => isset( $entry->post_title ) ? (string) $entry->post_title : get_the_title( $tid ),
-            ];
-        }
-
-        return $result;
-    }
-
-    return $result;
-}
-
-/**
- * Nombres de las categorías del post (taxonomía `category`). Solo aplica a
- * 'post'; el resto de tipos devuelve []. Lo consume Link Optimizer para
- * filtrar el selector de páginas por categoría sin pegarle de nuevo al WP.
- */
-function kaku_get_post_categories( $post_id ): array {
-    $terms = get_the_terms( $post_id, 'category' );
-    if ( ! is_array( $terms ) ) return [];
-
-    $names = [];
-    foreach ( $terms as $term ) {
-        if ( isset( $term->name ) && $term->name !== '' ) {
-            $names[] = (string) $term->name;
+        foreach ( is_array( $translations ) ? $translations : [] as $entry ) {
+            $ids[] = is_object( $entry ) ? (int) ( $entry->element_id ?? 0 ) : 0;
         }
     }
-    return $names;
+
+    return array_values( array_filter( array_unique( $ids ), static function ( int $id ) use ( $post_id ): bool {
+        return $id > 0 && $id !== (int) $post_id;
+    } ) );
 }
 
 /**

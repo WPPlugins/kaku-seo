@@ -1,68 +1,14 @@
 <?php
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
-/** La primera línea del fichero de conexión del ZIP; los datos van debajo. */
-define( 'KAKU_CONNECT_FILE_GUARD', '<?php exit; ?>' );
-
-/**
- * Los datos de conexión del ZIP que se descarga desde la cuenta de Kaku
- * (`kaku-connect.php`): el sitio, su código de activación y la dirección de Kaku.
- * Null en la copia del directorio, que no lo trae, o si el fichero no tiene la forma
- * con la que lo genera Kaku.
- *
- * Son datos en JSON y se leen como texto: el plugin no ejecuta nada que no se
- * publique con él. El fichero es un `.php` que empieza con un `exit` porque la
- * carpeta del plugin es pública: pedido por la web, el servidor lo ejecuta y no
- * enseña nada, mientras que un `.json` lo serviría tal cual, y con el uuid y el
- * código cualquiera obtendría la clave de la cuenta.
- *
- * @return array{site_uuid: string, token: string, backend_url: string}|null
- */
-function kaku_bundled_connection( ?string $file = null ): ?array {
-    $file = $file ?? dirname( __DIR__ ) . '/kaku-connect.php';
-
-    if ( ! is_readable( $file ) ) {
-        return null;
-    }
-
-    $raw = (string) file_get_contents( $file );
-
-    if ( 0 !== strpos( $raw, KAKU_CONNECT_FILE_GUARD ) ) {
-        return null;
-    }
-
-    $data = json_decode( substr( $raw, strlen( KAKU_CONNECT_FILE_GUARD ) ), true );
-
-    if ( ! is_array( $data ) ) {
-        return null;
-    }
-
-    $uuid    = $data['site_uuid'] ?? null;
-    $token   = $data['token'] ?? null;
-    $backend = $data['backend_url'] ?? null;
-
-    if ( ! is_string( $uuid ) || ! preg_match( '/^[0-9a-f-]{36}$/i', $uuid )
-        || ! is_string( $token ) || ! preg_match( '/^[A-Za-z0-9]{20,100}$/', $token )
-        || ! is_string( $backend ) || ! preg_match( '#^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?$#', $backend ) ) {
-        return null;
-    }
-
-    return [
-        'site_uuid'   => $uuid,
-        'token'       => $token,
-        'backend_url' => $backend,
-    ];
-}
-
 /** Forma de la credencial de la cuenta que entrega Kaku. */
 define( 'KAKU_API_KEY_PATTERN', '/^[A-Za-z0-9]{20,128}$/' );
 
 /**
  * Conecta el sitio con Kaku canjeando el código de activación de un sitio por la
- * credencial de la cuenta. Lo llaman la activación del ZIP, que trae los datos en
- * `kaku-connect.php`, y la vuelta del botón «Connect to Kaku». Con el sitio ya
- * conectado no hace nada; la conexión de un clic, que sí sustituye una conexión
- * existente, canjea el código con `kaku_request_site_credentials`.
+ * credencial de la cuenta. Lo llama la vuelta del botón «Connect to Kaku». Con el
+ * sitio ya conectado no hace nada; la conexión de un clic, que sí sustituye una
+ * conexión existente, canjea el código con `kaku_request_site_credentials`.
  *
  * Devuelve true si el sitio queda conectado. Si no, el motivo queda en la opción
  * `kaku_connect_error`, que enseñan la página «Kaku» y el aviso del escritorio;
@@ -114,7 +60,6 @@ function kaku_request_site_credentials( string $site_uuid, string $validation_to
             'languages'          => kaku_detect_languages(),
             'i18n_media_enabled' => kaku_detect_media_translation(),
             'categories'         => kaku_detect_categories(),
-            'tags'               => kaku_detect_tags(),
             'system_info'        => wp_json_encode( kaku_collect_system_info() ),
         ],
     ] );

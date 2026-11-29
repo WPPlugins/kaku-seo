@@ -17,8 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
  *   expected_hash (str?) — hash del contenido sobre el que se basó lo que se va
  *                          a escribir; si el contenido vivo ya no coincide
  *                          (alguien lo editó entre medias) responde 409
- *                          drift_detected en vez de sobrescribir, salvo force.
- *   force (bool?)        — sobrescribe aunque haya drift (confirmado por el usuario)
+ *                          drift_detected en vez de sobrescribir.
  */
 add_action( 'rest_api_init', function () {
     register_rest_route( 'kaku/v1', '/page-html', [
@@ -66,9 +65,8 @@ function kaku_handle_write_page_html( WP_REST_Request $request ) {
     // Concurrencia optimista: si el contenido vivo cambió respecto al que
     // originó esta escritura, no se pisa a ciegas.
     $expected_hash = $request->get_param( 'expected_hash' );
-    $force         = rest_sanitize_boolean( $request->get_param( 'force' ) );
 
-    if ( is_string( $expected_hash ) && $expected_hash !== '' && ! $force ) {
+    if ( is_string( $expected_hash ) && $expected_hash !== '' ) {
         $current_hash = kaku_post_content_hash( $post->ID );
         if ( $current_hash !== $expected_hash ) {
             // Salvo que la entrada ya tenga lo que llega: es el reintento de una
@@ -167,7 +165,6 @@ function kaku_write_elementor_fields( WP_Post $post, WP_REST_Request $request ) 
 
     $current_hash  = kaku_refresh_elementor_hash( kaku_refresh_elementor_fields( $layout ) );
     $expected_hash = $request->get_param( 'expected_hash' );
-    $force         = rest_sanitize_boolean( $request->get_param( 'force' ) );
 
     // El layout tal y como está guardado: la escritura trabaja sobre `$layout`.
     $stored  = $layout;
@@ -217,7 +214,7 @@ function kaku_write_elementor_fields( WP_Post $post, WP_REST_Request $request ) 
     // que crear—: es el reintento de una escritura que se hizo y cuya
     // respuesta se perdió por el camino, y rechazarla obligaría a rehacer un
     // trabajo que ya está publicado.
-    $drifted = is_string( $expected_hash ) && $expected_hash !== '' && ! $force && $current_hash !== $expected_hash;
+    $drifted = is_string( $expected_hash ) && $expected_hash !== '' && $current_hash !== $expected_hash;
     $written = $outcome['changed'] + $creation['created'];
 
     if ( $drifted && $written > 0 ) {

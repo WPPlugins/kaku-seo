@@ -3,8 +3,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
  * GET /kaku/v1/page-html/{id} — post_content crudo + page builder detectado.
- * Lo usa Content Refresh, que necesita el HTML con bloques Gutenberg, no la
- * versión strippada que sirve read-pages/page-content.php a Meta Optimizer.
+ * Lo usan Content Refresh y el arreglo de enlaces rotos, que necesitan el HTML
+ * con bloques Gutenberg, no la versión strippada que sirve
+ * read-pages/page-content.php a Meta Optimizer.
  */
 add_action( 'rest_api_init', function () {
     register_rest_route( 'kaku/v1', '/page-html/(?P<id>\d+)', [
@@ -20,18 +21,30 @@ add_action( 'rest_api_init', function () {
 } );
 
 /**
- * ¿Puede Content Refresh leer y escribir esta entrada? Trabaja solo entradas, en
- * los estados que lee el análisis del sitio.
+ * ¿Puede Content Refresh escribir esta entrada? Trabaja solo entradas, en los
+ * estados que lee el análisis del sitio.
  */
 function kaku_refresh_post_is_writable( WP_Post $post ): bool {
     return 'post' === $post->post_type && in_array( $post->post_status, [ 'publish', 'draft' ], true );
+}
+
+/**
+ * ¿Puede Kaku leer el contenido crudo de esta entrada? Las entradas, que trabaja
+ * Content Refresh, y también las páginas, donde el agente arregla los enlaces
+ * rotos que contienen: el arreglo escribe en las dos (kaku_link_post_is_writable),
+ * y sin leer el párrafo no puede decidir qué hacer con el enlace. Escribir por
+ * esta ruta sigue siendo solo de entradas.
+ */
+function kaku_page_html_is_readable( WP_Post $post ): bool {
+    return in_array( $post->post_type, [ 'post', 'page' ], true )
+        && in_array( $post->post_status, [ 'publish', 'draft' ], true );
 }
 
 function kaku_handle_get_page_html( WP_REST_Request $request ) {
     $post_id = absint( $request->get_param( 'id' ) );
     $post    = get_post( $post_id );
 
-    if ( ! $post || ! kaku_refresh_post_is_writable( $post ) ) {
+    if ( ! $post || ! kaku_page_html_is_readable( $post ) ) {
         return new WP_Error( 'not_found', 'Post not found', [ 'status' => 404 ] );
     }
 

@@ -24,7 +24,7 @@ function kaku_agent_work(): array {
         [
             'icon' => 'refresh',
             'name' => __( 'Keeps old posts current', 'kaku-seo' ),
-            'line' => __( 'Proposes updates to outdated posts. You review each change before it goes live.', 'kaku-seo' ),
+            'line' => __( 'Rewrites what has gone out of date and publishes the updated post itself.', 'kaku-seo' ),
         ],
         [
             'icon' => 'tag',
@@ -44,7 +44,7 @@ function kaku_agent_work(): array {
         [
             'icon' => 'bag',
             'name' => __( 'WooCommerce products', 'kaku-seo' ),
-            'line' => __( 'Improves product pages, which you review before they are published.', 'kaku-seo' ),
+            'line' => __( 'Rewrites titles, descriptions, meta tags and an FAQ for your product pages.', 'kaku-seo' ),
         ],
         [
             'icon' => 'translate',
@@ -68,13 +68,9 @@ function kaku_agent_work(): array {
  */
 function kaku_shortcuts(): array {
     return [
-        'overview'     => [
-            'icon' => 'chart',
-            'name' => __( 'Overview', 'kaku-seo' ),
-        ],
         'calendar'     => [
             'icon' => 'calendar',
-            'name' => __( 'Content calendar', 'kaku-seo' ),
+            'name' => __( 'Dashboard', 'kaku-seo' ),
         ],
         'improvements' => [
             'icon' => 'refresh',
@@ -115,7 +111,6 @@ function kaku_render_icon( string $icon, int $size = 18 ): void {
         'image'     => [ 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z', 'M9 9h.01', 'M21 15l-5-5L5 21' ],
         'translate' => [ 'M5 8l6 6', 'M4 14l6-6 2-3', 'M2 5h12', 'M7 2h1', 'M22 22l-5-10-5 10', 'M14 18h6' ],
         'bag'       => [ 'M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z', 'M3 6h18', 'M16 10a4 4 0 0 1-8 0' ],
-        'chart'     => [ 'M3 3v18h18', 'M7 15l4-4 3 3 6-6' ],
         'check'     => [ 'm5 12 5 5L20 7' ],
         'external'  => [ 'M15 3h6v6', 'M10 14 21 3', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6' ],
         'arrow'     => [ 'M5 12h14', 'm13 6 6 6-6 6' ],

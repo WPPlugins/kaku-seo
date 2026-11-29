@@ -3,7 +3,7 @@
  * Plugin Name:       Kaku SEO
  * Plugin URI:        https://kaku-app.site
  * Description:       Connects your WordPress site to Kaku, an AI SEO service that publishes new articles and keeps your posts, meta tags, links and images in shape.
- * Version:           2.52.0
+ * Version:           2.56.0
  * Requires at least: 6.6
  * Requires PHP:      7.4
  * Author:            Axis Software
@@ -12,10 +12,10 @@
  * Text Domain:       kaku-seo
  */
 
-// El plugin se publica en el directorio de wordpress.org y es el mismo código en
-// todas las vías de instalación. Las actualizaciones llegan por ese directorio,
-// también a las copias instaladas con el ZIP que se descarga desde Kaku: lo único
-// que ese ZIP añade es `kaku-connect.php`, con los datos para conectarse solo.
+// El plugin se instala siempre desde el directorio de wordpress.org, que es de
+// donde llegan sus actualizaciones: no hay paquete que descargar ni subir. Una
+// web se conecta con «Connect to Kaku» en la página del plugin, o con la conexión
+// de un clic, que instala esta misma copia del directorio.
 
 // Los dos mínimos de la cabecera los hace cumplir WordPress al activar el plugin,
 // y ninguno es arbitrario. WordPress 6.6 es la primera versión cuyo bloque de
@@ -31,17 +31,15 @@ if ( ! defined( 'WPINC' ) ) {
 
 // Ruta absoluta al archivo principal del plugin — usada para activar/desactivar
 define( 'KAKU_PLUGIN_FILE', __FILE__ );
-define( 'KAKU_PLUGIN_VERSION', '2.52.0' );
+define( 'KAKU_PLUGIN_VERSION', '2.56.0' );
 
-// Conexión con Kaku: la activación del ZIP y la del botón «Connect to Kaku»
+// Conexión con Kaku: la vuelta del botón «Connect to Kaku»
 require_once plugin_dir_path( __FILE__ ) . 'validate/validate.php';
 
 // Dirección de Kaku con la que habla el plugin. Se puede fijar antes en
-// `wp-config.php`, que es como un WordPress de pruebas habla con un Kaku local; el
-// ZIP que se descarga desde la cuenta trae la del Kaku que lo generó en su fichero
-// de conexión. La copia del directorio no lo trae y usa la de producción.
+// `wp-config.php`, que es como un WordPress de pruebas habla con un Kaku local.
 if ( ! defined( 'KAKU_BACKEND_URL' ) ) {
-	define( 'KAKU_BACKEND_URL', kaku_bundled_connection()['backend_url'] ?? 'https://kaku-app.pro' );
+	define( 'KAKU_BACKEND_URL', 'https://kaku-app.pro' );
 }
 
 // Página «Kaku» del escritorio, el botón de conectar y el aviso mientras no lo está
@@ -113,9 +111,6 @@ require_once plugin_dir_path( __FILE__ ) . 'image-optimizer/compress-image.php';
 
 // Category Sync — envío a Kaku de las categorías del sitio
 require_once plugin_dir_path( __FILE__ ) . 'category-sync/sync.php';
-
-// Tag Sync — envío a Kaku de las etiquetas (post_tag) del sitio
-require_once plugin_dir_path( __FILE__ ) . 'tag-sync/sync.php';
 
 // Registramos los hooks
 register_activation_hook( __FILE__, 'kaku_activate_plugin' );

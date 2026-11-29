@@ -22,19 +22,10 @@ function kaku_handle_remote_disconnect( WP_REST_Request $request ) {
 }
 
 /**
- * Resuelve el autor de un post creado desde Kaku.
- * Prioridad: author_id solicitado (si el usuario existe y puede editar posts) →
- * primer administrador del site → 1 como último recurso. Evita atribuir posts a
- * un ID fijo que puede no existir o pertenecer a quien no escribe (agencias).
+ * Autor de un post creado desde Kaku: el primer administrador del site, y 1 como
+ * último recurso. Evita atribuir posts a un ID fijo que puede no existir.
  */
-function kaku_resolve_post_author( int $requested_id = 0 ): int {
-    if ( $requested_id > 0 ) {
-        $user = get_user_by( 'id', $requested_id );
-        if ( $user && $user->has_cap( 'edit_posts' ) ) {
-            return $requested_id;
-        }
-    }
-
+function kaku_resolve_post_author(): int {
     $admins = get_users( [
         'role'    => 'administrator',
         'orderby' => 'ID',
@@ -957,44 +948,6 @@ function kaku_detect_ecommerce() {
 }
 
 /**
- * Companion de WooCommerce del plugin multilingüe activo — el que sincroniza los
- * datos de comercio (precio/stock/atributos/variaciones/galería) al crear la
- * traducción de un producto. Kaku solo crea+enlaza el hermano; el companion hace
- * el resto. Devuelve el slug del companion ACTIVO, o null si no hay ninguno:
- *   - Polylang → 'polylang-wc' (Polylang for WooCommerce)
- *   - WPML     → 'wcml'        (WooCommerce Multilingual)
- */
-function kaku_detect_woo_multilingual() {
-    if ( defined( 'PLLWC_VERSION' ) || function_exists( 'PLLWC' ) ) {
-        return 'polylang-wc';
-    }
-
-    if ( defined( 'WCML_VERSION' ) || class_exists( 'woocommerce_wpml' ) ) {
-        return 'wcml';
-    }
-
-    return null;
-}
-
-/**
- * Companion de WooCommerce que DEBERÍA estar activo según el plugin multilingüe
- * del site (el esperado para traducir productos con sus datos de comercio).
- * Sirve para avisar al usuario del plugin concreto que le falta. Null si el
- * multilingüe activo no maneja siblings de producto (p. ej. TranslatePress).
- */
-function kaku_expected_woo_multilingual() {
-    if ( defined( 'POLYLANG_VERSION' ) ) {
-        return 'polylang-wc';
-    }
-
-    if ( defined( 'ICL_SITEPRESS_VERSION' ) ) {
-        return 'wcml';
-    }
-
-    return null;
-}
-
-/**
  * Detecta los plugins SEO activos en el site.
  */
 function kaku_detect_seo() {
@@ -1250,11 +1203,6 @@ function kaku_plugin_changes( $reported, array $detected, array $known ) {
     ];
 }
 
-/** Altas y bajas de page builders (ver kaku_plugin_changes()). */
-function kaku_page_builder_changes( $reported, array $detected ) {
-    return kaku_plugin_changes( $reported, $detected, kaku_known_page_builders() );
-}
-
 /** Lo que se espera tras un aviso que Kaku no aceptó antes de volver a intentarlo. */
 define( 'KAKU_PLUGIN_SYNC_RETRY_WAIT', 15 * 60 );
 
@@ -1357,12 +1305,9 @@ function kaku_detect_security() {
 /**
  * Se ejecuta al activar el plugin.
  *
- * Con credenciales guardadas (una reactivación), se reconecta. Sin ellas solo
- * habla con Kaku el ZIP descargado desde la cuenta, que trae en `kaku-connect.php`
- * el código de su sitio: quien lo descarga ya ha pedido conectar esa web. La copia
- * del directorio no llama a nadie al activarse; espera a que un administrador
- * pulse «Connect to Kaku». Si la conexión falla, el plugin sigue activo y la
- * página «Kaku» dice el motivo y deja volver a intentarlo.
+ * Con credenciales guardadas (una reactivación), se reconecta. Sin ellas **no llama a
+ * nadie**: espera a que un administrador pulse «Connect to Kaku» en la página del
+ * plugin, que es la única forma de conectar una web.
  *
  * Aquí se registra también la desinstalación: WordPress la guarda en una opción, y
  * registrarla en cada carga la volvería a comprobar en cada petición.
@@ -1372,13 +1317,6 @@ function kaku_activate_plugin() {
 
     if ( kaku_is_connected() ) {
         kaku_reconnect();
-        return;
-    }
-
-    $bundled = kaku_bundled_connection();
-
-    if ( null !== $bundled ) {
-        kaku_activation_validation( $bundled['site_uuid'], $bundled['token'] );
     }
 }
 
@@ -1406,7 +1344,6 @@ function kaku_reconnect() {
             'languages'      => kaku_detect_languages(),
             'i18n_media_enabled' => kaku_detect_media_translation(),
             'categories'     => kaku_detect_categories(),
-            'tags'           => kaku_detect_tags(),
             'system_info'    => wp_json_encode( kaku_collect_system_info() ),
         ],
     ] );
@@ -1468,13 +1405,15 @@ function kaku_uninstall() {
     kaku_forget_connection();
     delete_option( 'kaku_languages_hash' );
     delete_option( 'kaku_categories_hash' );
-    delete_option( 'kaku_tags_hash' );
     delete_option( 'kaku_connect_error' );
     delete_transient( 'kaku_connected_notice' );
     delete_transient( KAKU_IMAGE_USAGE_TRANSIENT );
     delete_transient( KAKU_LANGUAGES_CHECK );
     delete_transient( KAKU_CATEGORIES_CHECK );
-    delete_transient( KAKU_TAGS_CHECK );
+    // Lo que guardaban las versiones que enviaban a Kaku las etiquetas del sitio:
+    // una instalación que venga de ellas tiene las filas y nada más las borraría.
+    delete_option( 'kaku_tags_hash' );
+    delete_transient( 'kaku_tags_checked' );
     // El `state` de una conexión a medias, uno por administrador que pulsó el botón.
     foreach ( get_users( [ 'capability' => 'manage_options', 'fields' => 'ID' ] ) as $user_id ) {
         delete_transient( 'kaku_connect_state_' . (int) $user_id );

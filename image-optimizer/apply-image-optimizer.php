@@ -67,13 +67,11 @@ function kaku_handle_optimize_image( WP_REST_Request $request ) {
         return new WP_Error( 'bad_request', 'Missing alt or alts field', [ 'status' => 400 ] );
     }
 
-    $applied_default  = null;
-    $applied_langs    = [];
-    $created_siblings = []; // lang_code => new attachment ID
-    $previous_alts    = []; // lang_code => alt que había antes de escribir
+    $applied_default = null;
+    $applied_langs   = [];
 
     // Alt previo del attachment principal, leído antes de cualquier escritura:
-    // es el snapshot que permite deshacer la optimización más tarde.
+    // Kaku enseña en la mejora el texto que sustituyó.
     $previous_default = (string) get_post_meta( $attachment_id, '_wp_attachment_image_alt', true );
 
     // Modo single-language.
@@ -127,8 +125,7 @@ function kaku_handle_optimize_image( WP_REST_Request $request ) {
                 continue;
             }
 
-            // Un alt vacío no justifica crear un sibling: es el caso del revert,
-            // que solo tiene que limpiar los attachments que ya existen.
+            // Un alt vacío no justifica crear un sibling.
             if ( $lang_alt === '' ) {
                 continue;
             }
@@ -138,7 +135,6 @@ function kaku_handle_optimize_image( WP_REST_Request $request ) {
             if ( $new_id > 0 ) {
                 $target_map[ $lang_code ] = $new_id;
                 $alt_map[ $new_id ] = $lang_alt;
-                $created_siblings[ $lang_code ] = $new_id;
                 continue;
             }
         }
@@ -148,16 +144,6 @@ function kaku_handle_optimize_image( WP_REST_Request $request ) {
             kaku_polylang_link_translations( $attachment_id, $target_map, $default_lang );
         } elseif ( $plugin === 'wpml' && ! empty( $target_map ) ) {
             kaku_wpml_link_translations( $attachment_id, $target_map, $default_lang );
-        }
-
-        // Snapshot por idioma antes de escribir nada del map: los siblings que
-        // Kaku acaba de clonar no traen alt, y los que ya existían pueden tener
-        // uno puesto a mano por el usuario. Sin esto, deshacer la optimización
-        // solo podía restaurar el idioma por defecto.
-        foreach ( $target_map as $lang_code => $att_id ) {
-            $previous_alts[ $lang_code ] = (int) $att_id === $attachment_id
-                ? $previous_default
-                : (string) get_post_meta( (int) $att_id, '_wp_attachment_image_alt', true );
         }
 
         // ── FASE C: escribir alts ───────────────────────────────────────
@@ -172,15 +158,11 @@ function kaku_handle_optimize_image( WP_REST_Request $request ) {
     }
 
     return rest_ensure_response( [
-        'success'          => true,
-        'attachment_id'    => $attachment_id,
-        'alt'              => $applied_default,
-        'applied_langs'    => array_values( array_unique( $applied_langs ) ),
-        'created_siblings' => $created_siblings,
-        // Snapshot para el revert: lo que había en cada attachment del grupo
-        // antes de esta escritura.
-        'previous_alt'     => $previous_default,
-        'previous_alts'    => $previous_alts,
+        'success'       => true,
+        'attachment_id' => $attachment_id,
+        'alt'           => $applied_default,
+        'applied_langs' => array_values( array_unique( $applied_langs ) ),
+        'previous_alt'  => $previous_default,
     ] );
 }
 
@@ -418,15 +400,13 @@ function kaku_wpml_link_translations( int $original_id, array $target_map, strin
 }
 
 /**
- * Escribe el alt sanitizado en el attachment indicado. Cadena vacía borra el
- * meta — útil para revert.
+ * Escribe el alt sanitizado en el attachment indicado. Un texto que el saneado
+ * deja vacío no se escribe: el attachment conserva el alt que tuviera.
  */
 function kaku_write_attachment_alt( int $attachment_id, string $alt ): string {
     $clean = sanitize_text_field( $alt );
 
-    if ( $clean === '' ) {
-        delete_post_meta( $attachment_id, '_wp_attachment_image_alt' );
-    } else {
+    if ( $clean !== '' ) {
         update_post_meta( $attachment_id, '_wp_attachment_image_alt', $clean );
     }
 

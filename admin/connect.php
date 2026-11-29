@@ -86,7 +86,6 @@ function kaku_connect_url( string $state ): string {
         'return_url' => kaku_admin_page_url(),
         'name'       => html_entity_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES, 'UTF-8' ),
         'state'      => $state,
-        'v'          => KAKU_PLUGIN_VERSION,
     ];
 
     return add_query_arg( array_map( 'rawurlencode', $params ), KAKU_BACKEND_URL . '/connect/wordpress' );
@@ -255,7 +254,7 @@ function kaku_render_connect_page( string $error ): void {
         ],
         [
             'title' => __( 'Let the agent work', 'kaku-seo' ),
-            'text'  => __( 'It plans the month, publishes on your schedule and leaves the bigger changes for you to review. The plugin applies its work here.', 'kaku-seo' ),
+            'text'  => __( 'It plans the month and publishes on your schedule, with nothing waiting for your approval. The plugin applies its work here.', 'kaku-seo' ),
         ],
     ];
     ?>
@@ -311,7 +310,7 @@ function kaku_render_connect_page( string $error ): void {
             </form>
 
             <p class="kaku-admin__privacy">
-                <?php esc_html_e( 'Connecting shares this site\'s address and name with Kaku, along with technical details: the WordPress, PHP and database versions, the web server and its limits, the plugins Kaku works with, and the site\'s languages, categories and tags. While the agent is on, Kaku reads your posts, pages, products and images to plan and carry out its work.', 'kaku-seo' ); ?>
+                <?php esc_html_e( 'Connecting shares this site\'s address and name with Kaku, along with technical details: the WordPress and PHP versions and the server\'s limits, the plugins Kaku works with, and the site\'s languages and categories. While the agent is on, Kaku reads your posts, pages, products and images to plan and carry out its work.', 'kaku-seo' ); ?>
                 <a href="<?php echo esc_url( KAKU_BACKEND_URL . '/legal/privacy' ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Privacy policy', 'kaku-seo' ); ?></a>
             </p>
         </div>

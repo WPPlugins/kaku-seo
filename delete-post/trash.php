@@ -3,8 +3,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
  * Endpoint REST para mover un post a la papelera de WordPress desde Kaku.
- * Laravel lo llama cuando el usuario borra un post (individual o en bloque)
- * con la opción "borrar también de WordPress" activada.
+ * Laravel lo llama cuando el usuario borra un artículo con la opción "borrar
+ * también de WordPress" activada.
  *
  * Se usa una ruta propia bajo kaku/v1/* en vez de la API core /wp/v2/posts/{id}
  * porque la API core no acepta el Bearer api_key del plugin (espera Application

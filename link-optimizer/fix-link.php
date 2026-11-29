@@ -42,11 +42,9 @@ function kaku_handle_fix_link( WP_REST_Request $request ) {
         return kaku_fix_link_rewrite_batch( $request, $variants );
     }
 
-    // `source_url` suelto se acepta como lote de una página.
     $source_urls = $request->get_param( 'source_urls' );
     if ( ! is_array( $source_urls ) ) {
-        $single      = $request->get_param( 'source_url' );
-        $source_urls = $single ? [ $single ] : [];
+        $source_urls = [];
     }
     // `esc_url_raw` y no `sanitize_text_field`: esta se come los octetos
     // codificados de una URL (`%c3%ad`), así que la dirección de cualquier

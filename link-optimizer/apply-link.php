@@ -16,9 +16,7 @@ function kaku_handle_apply_link( WP_REST_Request $request ) {
     $target_url       = esc_url_raw( kaku_string_param( $request, 'target_url' ) );
     $snippet          = kaku_string_param( $request, 'snippet' );
     $replacement      = kaku_string_param( $request, 'replacement' ); // HTML with <a> already built
-    $keyword          = kaku_string_param( $request, 'keyword' );
     $suggested_anchor = kaku_string_param( $request, 'suggested_anchor' );
-    $placement        = kaku_string_param( $request, 'placement' );
 
     if ( ! $source_url || ! $target_url ) {
         return new WP_Error( 'missing_params', 'source_url and target_url are required', [ 'status' => 422 ] );
@@ -30,32 +28,7 @@ function kaku_handle_apply_link( WP_REST_Request $request ) {
         return new WP_Error( 'not_found', "No post or page found for: {$source_url}", [ 'status' => 404 ] );
     }
 
-    // ── Related-reading block ────────────────────────────────────────────────
-    // No hay hueco natural inline: se añade una recomendación como bloque propio
-    // al final del post_content (no se busca snippet).
-    if ( $placement === 'related' ) {
-        $block = kaku_link_related_block( $replacement );
-        if ( ! $block ) {
-            return new WP_Error( 'missing_params', 'replacement is required for related placement', [ 'status' => 422 ] );
-        }
-
-        // Evita duplicar el bloque si ya se enlazó a este destino antes.
-        if ( str_contains( $post->post_content, 'kaku-related-link' ) && str_contains( $post->post_content, $target_url ) ) {
-            return rest_ensure_response( [ 'success' => true, 'post_id' => $post->ID, 'post_url' => get_permalink( $post->ID ), 'already' => true ] );
-        }
-
-        $new_content = rtrim( $post->post_content ) . "\n\n" . $block;
-        $result      = kaku_update_post_content( $post->ID, $new_content );
-
-        if ( is_wp_error( $result ) ) {
-            return kaku_write_error( $result );
-        }
-
-        return rest_ensure_response( [ 'success' => true, 'post_id' => $post->ID, 'post_url' => get_permalink( $post->ID ) ] );
-    }
-
-    $snippet_decoded  = $snippet ? html_entity_decode( $snippet, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : null;
-    $keyword_decoded  = $keyword ? html_entity_decode( $keyword, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : null;
+    $snippet_decoded = $snippet ? html_entity_decode( $snippet, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : null;
 
     // ── Elementor path ────────────────────────────────────────────────────────
     // Layout utilizable y Elementor activo: si la meta falta, está corrupta o
@@ -67,10 +40,10 @@ function kaku_handle_apply_link( WP_REST_Request $request ) {
         $replaced = false;
 
         kaku_walk_elementor_html( $elementor_data, function ( &$html ) use (
-            $snippet, $snippet_decoded, $replacement, $keyword_decoded, $suggested_anchor, $target_url, &$replaced
+            $snippet, $snippet_decoded, $replacement, $suggested_anchor, $target_url, &$replaced
         ) {
             if ( $replaced ) return;
-            $replaced = kaku_link_apply_to_html( $html, $snippet, $snippet_decoded, $replacement, $keyword_decoded, $suggested_anchor, $target_url );
+            $replaced = kaku_link_apply_to_html( $html, $snippet, $snippet_decoded, $replacement, $suggested_anchor, $target_url );
         } );
 
         if ( $replaced ) {
@@ -95,10 +68,10 @@ function kaku_handle_apply_link( WP_REST_Request $request ) {
     // además la duplicaba, y un texto doblemente escapado —el `&lt;script&gt;`
     // de un tutorial de código— acababa convertido en markup vivo.
     $content  = $post->post_content;
-    $replaced = kaku_link_apply_to_html( $content, $snippet, $snippet_decoded, $replacement, $keyword_decoded, $suggested_anchor, $target_url );
+    $replaced = kaku_link_apply_to_html( $content, $snippet, $snippet_decoded, $replacement, $suggested_anchor, $target_url );
 
     if ( ! $replaced ) {
-        return new WP_Error( 'keyword_not_found', 'Could not find the snippet or keyword in post content.', [ 'status' => 422 ] );
+        return new WP_Error( 'keyword_not_found', 'Could not find the snippet in post content.', [ 'status' => 422 ] );
     }
 
     $result = kaku_update_post_content( $post->ID, $content );
@@ -111,8 +84,8 @@ function kaku_handle_apply_link( WP_REST_Request $request ) {
 }
 
 /**
- * Applies the 3-strategy link insertion on a single HTML string (passed by reference).
- * Returns true if the content was modified.
+ * Localiza el fragmento de la sugerencia en una cadena de HTML (por referencia)
+ * y empalma en su sitio la frase con el enlace. Devuelve true si la cambió.
  *
  * Todo el trabajo ocurre sobre el contenido original: se sustituye únicamente el
  * fragmento localizado y el resto se conserva byte a byte. Re-serializar el
@@ -122,10 +95,7 @@ function kaku_handle_apply_link( WP_REST_Request $request ) {
  * el marcado legítimo del cliente (un `<iframe>` de YouTube no sobrevive a
  * `wp_kses_post`). Si el fragmento no se localiza tal cual, la respuesta es 422.
  */
-function kaku_link_apply_to_html( string &$html, ?string $snippet, ?string $snippet_decoded, ?string $replacement, ?string $keyword_decoded, ?string $suggested_anchor, string $target_url ): bool {
-    $replaced = false;
-
-    // Strategy 1: localizar el snippet y empalmar el replacement en su sitio.
+function kaku_link_apply_to_html( string &$html, ?string $snippet, ?string $snippet_decoded, ?string $replacement, ?string $suggested_anchor, string $target_url ): bool {
     // Matching tolerante (la IA no siempre copia el fragmento byte a byte):
     // ignora mayúsculas, trata apóstrofes/comillas tipográficas y rectas como
     // equivalentes y colapsa cualquier tipo de espacio (nbsp, saltos) entre palabras.
@@ -181,132 +151,12 @@ function kaku_link_apply_to_html( string &$html, ?string $snippet, ?string $snip
 
         // substr_replace: empalme literal en su posición, sin que PCRE
         // interprete $/\ del replacement.
-        $html     = substr_replace( $html, $rep, $match_pos, $match_len );
-        $replaced = true;
+        $html = substr_replace( $html, $rep, $match_pos, $match_len );
 
         return true;
     }
 
-    // Strategies 2 y 3: enlazar la keyword dentro de la frase, y en su defecto
-    // en cualquier punto del contenido. Ambas sobre el original, respetando:
-    //  - los bloques de texto opaco (<script>, <style>, <pre>, <code>,
-    //    <textarea>), cuyo CONTENIDO no es prosa: tejer un <a> dentro de un
-    //    script lo rompe, y dentro de un ejemplo de código lo falsea. Van los
-    //    primeros de la alternancia porque el orden decide quién gana;
-    //  - los enlaces existentes, para no anidar;
-    //  - los comentarios (el JSON de un bloque Gutenberg vive en uno:
-    //    inyectarle un <a> invalida el bloque);
-    //  - el interior de cualquier tag (la keyword dentro de un alt="…" o un
-    //    title="…" rompería el atributo).
-    // El primer grupo del patrón los devuelve intactos. La keyword además va
-    // con límites de palabra: "arte" no debe casar dentro de "parte".
-    // Alternativas escritas una a una y SIN grupo de captura: una retrovisión
-    // `\1` obligaría a capturar el nombre de la etiqueta y correría la
-    // numeración de los grupos de los que depende el callback.
-    $opaque   = '<script\b[^>]*>.*?<\/script>|<style\b[^>]*>.*?<\/style>|<pre\b[^>]*>.*?<\/pre>|<code\b[^>]*>.*?<\/code>|<textarea\b[^>]*>.*?<\/textarea>';
-    $skip     = $opaque . '|<a\b[^>]*>.*?<\/a>|<!--.*?-->|<[^>]*>';
-    $bounded  = kaku_link_bounded_keyword( $keyword_decoded ?? '' );
-    $patterns = [];
-    $inside   = $snippet_decoded ?? $snippet;
-
-    if ( $inside && $keyword_decoded ) {
-        $patterns[] = '/(' . $skip . ')|(' . preg_quote( $inside, '/' ) . ')/isu';
-    }
-
-    if ( ! $keyword_decoded ) {
-        return false;
-    }
-
-    $patterns[] = '/(' . $skip . ')|(' . $bounded . ')/isu';
-    $link_open  = '<a href="' . esc_url( $target_url ) . '">';
-
-    foreach ( $patterns as $i => $pattern ) {
-        if ( $replaced ) {
-            break;
-        }
-
-        $result = preg_replace_callback(
-            $pattern,
-            function ( $m ) use ( $bounded, $link_open, $i, &$replaced ) {
-                if ( ! empty( $m[1] ) || $replaced ) {
-                    return $m[0];
-                }
-
-                // El primer patrón localiza la frase y enlaza la keyword dentro;
-                // el segundo ya casa con la keyword misma.
-                if ( $i === 0 ) {
-                    $linked = preg_replace_callback(
-                        '/' . $bounded . '/iu',
-                        fn ( $k ) => $link_open . $k[0] . '</a>',
-                        $m[2],
-                        1
-                    );
-
-                    if ( $linked !== $m[2] ) {
-                        $replaced = true;
-
-                        return $linked;
-                    }
-
-                    return $m[2];
-                }
-
-                $replaced = true;
-
-                return $link_open . $m[2] . '</a>';
-            },
-            $html
-        );
-
-        // Un fallo de PCRE (backtrack_limit agotado en un post largo) devuelve
-        // null con $replaced ya en true: dar eso por bueno re-guardaba el post
-        // sin cambio y respondía éxito.
-        if ( $replaced && ! is_string( $result ) ) {
-            $replaced = false;
-            break;
-        }
-
-        if ( $replaced ) {
-            $html = $result;
-        }
-    }
-
-    return $replaced;
-}
-
-/**
- * Patrón de la keyword con límites de palabra, para no enlazar a media palabra
- * ("arte" dentro de "parte").
- *
- * Los límites solo se aplican si la keyword empieza y acaba en un script que
- * separa palabras con espacios: el japonés, el chino y el tailandés escriben
- * sin ellos, así que la keyword está SIEMPRE pegada a otras letras y exigir la
- * frontera dejaría el tejido por keyword inservible en esos idiomas.
- */
-function kaku_link_bounded_keyword( string $keyword ): string {
-    $quoted = preg_quote( $keyword, '/' );
-
-    if ( $keyword === '' || preg_match( '/[\p{Han}\p{Hiragana}\p{Katakana}\p{Thai}\p{Khmer}\p{Lao}]/u', $keyword ) ) {
-        return $quoted;
-    }
-
-    return '(?<![\p{L}\p{N}])' . $quoted . '(?![\p{L}\p{N}])';
-}
-
-/**
- * Bloque Gutenberg de "lecturas relacionadas" con la recomendación (ya trae el
- * <a> construido). La clase `kaku-related-link` la estiliza content-blocks.css.
- * Devuelve '' si no hay contenido.
- */
-function kaku_link_related_block( ?string $replacement_html ): string {
-    $replacement_html = is_string( $replacement_html ) ? trim( $replacement_html ) : '';
-    if ( $replacement_html === '' ) {
-        return '';
-    }
-
-    return '<!-- wp:paragraph {"className":"kaku-related-link"} -->' . "\n"
-         . '<p class="kaku-related-link">' . wp_kses_post( $replacement_html ) . '</p>' . "\n"
-         . '<!-- /wp:paragraph -->';
+    return false;
 }
 
 /**

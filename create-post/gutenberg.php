@@ -2,8 +2,8 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
- * Endpoint REST para crear un post con bloques Gutenberg desde Kaku.
- * Laravel lo llama cuando el usuario pulsa "Publicar en WordPress".
+ * Endpoint REST para crear un post con bloques Gutenberg desde Kaku. Laravel lo
+ * llama al publicar un artículo en WordPress.
  */
 add_action( 'rest_api_init', function () {
     register_rest_route( 'kaku/v1', '/create-post/gutenberg', [
@@ -45,9 +45,6 @@ function kaku_create_gutenberg_post( WP_REST_Request $request ) {
         $status = 'future';
     }
 
-    // Tipo de contenido destino: solo 'post' o 'page'.
-    $post_type = in_array( $string( 'post_type' ), [ 'post', 'page' ], true ) ? $string( 'post_type' ) : 'post';
-
     if ( empty( $title ) || empty( $content ) ) {
         return new WP_Error( 'invalid_params', 'Title and content are required.', [ 'status' => 422 ] );
     }
@@ -60,10 +57,8 @@ function kaku_create_gutenberg_post( WP_REST_Request $request ) {
         $existing_id = kaku_find_post_by_idempotency_key( $idempotency_key );
         if ( $existing_id ) {
             return rest_ensure_response( [
-                'post_id'      => $existing_id,
-                'edit_url'     => kaku_post_edit_url( $existing_id ),
-                'view_url'     => get_permalink( $existing_id ),
-                'content_hash' => kaku_post_content_hash( $existing_id ),
+                'post_id'  => $existing_id,
+                'edit_url' => kaku_post_edit_url( $existing_id ),
             ] );
         }
     }
@@ -84,13 +79,12 @@ function kaku_create_gutenberg_post( WP_REST_Request $request ) {
     $language = sanitize_text_field( $string( 'language' ) );
     $blocks   = kaku_markdown_to_gutenberg_blocks( $content, $language );
 
-    $author_id = isset( $params['author_id'] ) && is_numeric( $params['author_id'] ) ? absint( $params['author_id'] ) : 0;
     $post_args = [
         'post_title'   => $title,
         'post_content' => $blocks,
         'post_status'  => $status,
-        'post_author'  => kaku_resolve_post_author( $author_id ),
-        'post_type'    => $post_type,
+        'post_author'  => kaku_resolve_post_author(),
+        'post_type'    => 'post',
     ];
 
     if ( $scheduled_at ) {
@@ -133,11 +127,7 @@ function kaku_create_gutenberg_post( WP_REST_Request $request ) {
 
     kaku_save_article_schema( $post_id );
 
-    // Las pages no soportan categorías ni tags por defecto en WordPress.
-    if ( $post_type === 'post' ) {
-        kaku_assign_post_categories( $post_id, $params['category_ids'] ?? null );
-        kaku_assign_post_tags( $post_id, $params['tag_ids'] ?? null );
-    }
+    kaku_assign_post_categories( $post_id, $params['category_ids'] ?? null );
 
     // Portada explícita del backend antes de promover imágenes del contenido:
     // así el fallback de kaku_attach_content_images no la pisa.
@@ -150,8 +140,6 @@ function kaku_create_gutenberg_post( WP_REST_Request $request ) {
     return rest_ensure_response( [
         'post_id'      => $post_id,
         'edit_url'     => kaku_post_edit_url( $post_id ),
-        'view_url'     => get_permalink( $post_id ),
-        'content_hash' => kaku_post_content_hash( $post_id ),
         'language'     => $language_set,
         'meta_written' => $meta_written,
     ] );
@@ -168,8 +156,8 @@ function kaku_post_edit_url( int $post_id ): string {
 }
 
 /**
- * Hash del post_content actualmente almacenado — baseline para detectar drift
- * (ediciones hechas a mano en WordPress) en futuras re-sincronizaciones.
+ * Hash del post_content almacenado. Content Refresh lo usa para saber si la
+ * entrada se editó en WordPress desde que la analizó.
  */
 function kaku_post_content_hash( int $post_id ): string {
     $post = get_post( $post_id );
@@ -183,7 +171,7 @@ function kaku_post_content_hash( int $post_id ): string {
  */
 function kaku_find_post_by_idempotency_key( string $key ): int {
     $found = get_posts( [
-        'post_type'        => [ 'post', 'page' ],
+        'post_type'        => 'post',
         'post_status'      => [ 'draft', 'pending', 'publish', 'future', 'private' ],
         'meta_key'         => '_kaku_idempotency_key',
         'meta_value'       => $key,
@@ -357,7 +345,7 @@ function kaku_render_image_block( string $alt, string $src ): string {
 
     // Con el attachment ID el bloque queda vinculado a la media library:
     // WordPress genera srcset/sizes responsive y el editor lo valida sin avisos.
-    $attachment_id = $src_attr ? attachment_url_to_postid( $src_attr ) : 0;
+    $attachment_id = attachment_url_to_postid( $src_attr );
     if ( $attachment_id ) {
         return "<!-- wp:image {\"id\":{$attachment_id},\"sizeSlug\":\"full\",\"linkDestination\":\"none\"} -->\n"
              . "<figure class=\"wp-block-image size-full\"><img src=\"{$src_attr}\" alt=\"{$alt_attr}\" class=\"wp-image-{$attachment_id}\"/></figure>\n"
@@ -368,15 +356,11 @@ function kaku_render_image_block( string $alt, string $src ): string {
 }
 
 /**
- * @param array<int, string>|string $paragraphs Array of HTML-rendered paragraphs (or single string for back-compat)
+ * @param array<int, string> $paragraphs Los párrafos ya convertidos a HTML.
  */
-function kaku_render_media_text_block( string $alt, string $src, string $position, $paragraphs ): string {
+function kaku_render_media_text_block( string $alt, string $src, string $position, array $paragraphs ): string {
     $alt_attr = esc_attr( $alt );
     $src_attr = esc_url( $src );
-
-    if ( is_string( $paragraphs ) ) {
-        $paragraphs = $paragraphs === '' ? [] : [ $paragraphs ];
-    }
 
     $text_block = '';
     foreach ( $paragraphs as $p ) {
@@ -402,7 +386,7 @@ function kaku_render_media_text_block( string $alt, string $src, string $positio
     // clase del wrapper (alignwide, has-media-on-the-right) tiene que respaldarse
     // con su atributo. En themes sin soporte de anchura amplia, alignwide es un
     // no-op — sigue siendo válido.
-    $attachment_id = $src_attr ? attachment_url_to_postid( $src_attr ) : 0;
+    $attachment_id = attachment_url_to_postid( $src_attr );
 
     $attrs = [ '"align":"wide"' ];
     if ( $position === 'right' ) {
@@ -577,8 +561,8 @@ function kaku_upload_images_from_payload( string $content, array $images ) {
             continue;
         }
 
-        // Reutilizar el attachment ya subido para esta URL de origen: en las
-        // re-sincronizaciones (update) evita duplicar la media en cada guardado.
+        // Reutilizar el attachment ya subido para esta URL de origen: el
+        // reintento de una publicación no duplica la media.
         $source_url  = esc_url_raw( $original_url );
         $existing_id = kaku_find_attachment_by_source_url( $source_url );
         if ( $existing_id ) {

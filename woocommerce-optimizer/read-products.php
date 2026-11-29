@@ -2,8 +2,8 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
- * GET /kaku/v1/products            — listado paginado para el dashboard.
- *   ?per_page=100 (1..500, default 100) | ?page=1 | ?search=foo
+ * GET /kaku/v1/products            — listado paginado para sincronizar el catálogo.
+ *   ?per_page=100 (1..500, default 100) | ?page=1
  * GET /kaku/v1/products/{id}        — detalle completo (alimenta el prompt IA).
  *
  * Ambos requieren WooCommerce activo; si no, 422 con código woocommerce_inactive.
@@ -38,7 +38,6 @@ function kaku_handle_get_products( WP_REST_Request $request ) {
 
     $per_page = max( 1, min( 500, (int) $request->get_param( 'per_page' ) ?: 100 ) );
     $page     = max( 1, (int) $request->get_param( 'page' ) ?: 1 );
-    $search   = sanitize_text_field( kaku_string_param( $request, 'search' ) );
 
     // Orden por ID: el consumidor pagina por offset chunk a chunk, y el orden
     // debe ser inmutable entre peticiones. Ordenar por fecha de modificación se
@@ -58,10 +57,6 @@ function kaku_handle_get_products( WP_REST_Request $request ) {
         'orderby'        => 'ID',
         'order'          => 'ASC',
     ] );
-
-    if ( $search !== '' ) {
-        $args['s'] = $search;
-    }
 
     $query = new WP_Query( $args );
 
@@ -117,17 +112,9 @@ function kaku_handle_get_product_detail( WP_REST_Request $request ) {
         kaku_summarize_product( $product, $post ),
         [
             'short_description' => $product->get_short_description(),
-            'long_description'  => $post ? $post->post_content : $product->get_description(),
+            'long_description'  => $post->post_content,
             'meta_title'        => kaku_get_seo_meta_title( $post_id ),
             'meta_description'  => kaku_get_seo_meta_description( $post_id ),
-            'faq'               => get_post_meta( $post_id, '_kaku_faq', true ) ?: [],
-            'builder'           => function_exists( 'kaku_detect_post_page_builder' ) && $post
-                ? kaku_detect_post_page_builder( $post )
-                : 'classic',
-            'currency'          => function_exists( 'get_woocommerce_currency' ) ? get_woocommerce_currency() : null,
-            'currency_symbol'   => function_exists( 'get_woocommerce_currency_symbol' )
-                ? html_entity_decode( get_woocommerce_currency_symbol() )
-                : null,
         ]
     ) );
 }
@@ -137,16 +124,15 @@ function kaku_handle_get_product_detail( WP_REST_Request $request ) {
  * En la lista se sirve tal cual; en el detalle se enriquece con descripciones
  * y metas.
  *
- * `$full` distingue las dos cargas de trabajo. Resolver la galería entera
- * (una consulta de attachment y otra de alt por imagen) y los atributos de
- * taxonomía (otra por atributo) cuesta, producto a producto, más que todo lo
- * demás junto: en un catálogo grande son decenas de miles de consultas por
- * sincronización contra la tienda del cliente, y el chunk se acerca al timeout
- * de la petición. La lista solo necesita la imagen destacada y su recuento —el
- * recuento sale de los ids, sin resolverlos—, así que el resto se reserva al
- * detalle, que es quien alimenta el prompt.
+ * `$full` distingue las dos cargas de trabajo. Resolver los atributos de
+ * taxonomía (una consulta por atributo) cuesta, producto a producto, más que
+ * todo lo demás junto: en un catálogo grande son decenas de miles de consultas
+ * por sincronización contra la tienda del cliente, y el chunk se acerca al
+ * timeout de la petición. Se reservan al detalle, que es quien alimenta el
+ * prompt. De las imágenes solo se resuelve la destacada, la que enseña Kaku; el
+ * recuento sale de los ids, sin resolverlos.
  */
-function kaku_summarize_product( WC_Product $product, ?WP_Post $post, bool $full = true ): array {
+function kaku_summarize_product( WC_Product $product, WP_Post $post, bool $full = true ): array {
     $image_ids = array_filter( array_merge(
         [ $product->get_image_id() ],
         $product->get_gallery_image_ids() ?: []
@@ -156,17 +142,12 @@ function kaku_summarize_product( WC_Product $product, ?WP_Post $post, bool $full
     foreach ( $image_ids as $img_id ) {
         $url = wp_get_attachment_url( $img_id );
         if ( ! $url ) continue;
-        $image = [
+
+        $images[] = [
             'id'  => (int) $img_id,
             'url' => $url,
         ];
-        if ( $full ) {
-            $image['alt'] = (string) get_post_meta( $img_id, '_wp_attachment_image_alt', true );
-        }
-        $images[] = $image;
-
-        // La destacada es el primer id: en modo ligero no hay más que resolver.
-        if ( ! $full ) break;
+        break;
     }
 
     $categories = wp_get_post_terms( $product->get_id(), 'product_cat', [ 'fields' => 'names' ] );
@@ -178,10 +159,10 @@ function kaku_summarize_product( WC_Product $product, ?WP_Post $post, bool $full
         'id'             => $product->get_id(),
         'sku'            => $product->get_sku() ?: null,
         'title'          => $product->get_name(),
-        'slug'           => $post ? $post->post_name : '',
+        'slug'           => $post->post_name,
         'url'            => get_permalink( $product->get_id() ),
-        'last_modified'  => $post ? $post->post_modified : null,
-        'status'         => $post ? $post->post_status : 'publish',
+        'last_modified'  => $post->post_modified,
+        'status'         => $post->post_status,
         // Idioma de la ficha (Polylang/WPML): cada traducción es un producto
         // propio, y Kaku la etiqueta y filtra por idioma. Null sin multilingüe.
         'lang'           => kaku_get_post_language( $product->get_id() ),

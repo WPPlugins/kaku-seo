@@ -2,26 +2,17 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
- * Recolección de información del entorno del WP del cliente:
- * versiones de PHP/WP/MySQL, límites de memoria y ejecución, y disponibilidad
- * de extensiones necesarias. Lo consume el panel de Kaku para mostrar un
- * "System health" con avisos cuando el host no cumple los mínimos.
+ * Recolección de información del entorno del WP del cliente: versiones del
+ * plugin, de PHP y de WordPress, límites de memoria y ejecución, y
+ * disponibilidad de extensiones necesarias. Lo consume el panel de Kaku para
+ * mostrar un "System health" con avisos cuando el host no cumple los mínimos.
  *
  * Los valores se serializan tal cual los reporta PHP (memory_limit en formato
  * shorthand, "256M") porque el backend hace la conversión a bytes y compara
  * contra su propia tabla de mínimos.
  */
 function kaku_collect_system_info() {
-    global $wp_version, $wpdb;
-
-    $mysql_version = '';
-    if ( isset( $wpdb ) ) {
-        $mysql_version = method_exists( $wpdb, 'db_version' ) ? (string) $wpdb->db_version() : '';
-        if ( $mysql_version === '' ) {
-            $raw = $wpdb->get_var( 'SELECT VERSION()' );
-            $mysql_version = is_string( $raw ) ? $raw : '';
-        }
-    }
+    global $wp_version;
 
     $upload_max = (string) ini_get( 'upload_max_filesize' );
     $post_max   = (string) ini_get( 'post_max_size' );
@@ -31,8 +22,6 @@ function kaku_collect_system_info() {
         'plugin_version'      => KAKU_PLUGIN_VERSION,
         'php_version'         => PHP_VERSION,
         'wp_version'          => isset( $wp_version ) ? (string) $wp_version : '',
-        'mysql_version'       => $mysql_version,
-        'server_software'     => isset( $_SERVER['SERVER_SOFTWARE'] ) ? sanitize_text_field( wp_unslash( (string) $_SERVER['SERVER_SOFTWARE'] ) ) : '',
         'memory_limit'        => $mem_limit,
         'max_execution_time'  => (int) ini_get( 'max_execution_time' ),
         'post_max_size'       => $post_max,
